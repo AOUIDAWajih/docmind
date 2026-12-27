@@ -1,10 +1,16 @@
+import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
+from .config import settings
 from .db import connection
 from .embeddings import embed
+from .llm import get_llm
+from .rag import extract_citations, stream_answer
+from .retrieval import hybrid_search
 from .ingest.chunking import chunk_pages
 from .ingest.loaders import UnsupportedFileType, extract_pages
 
@@ -118,3 +124,71 @@ def delete_document(
             "DELETE FROM documents WHERE id = %s AND workspace_id = %s",
             (document_id, workspace_id),
         )
+
+
+class ChatIn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    conversation_id: UUID | None = None
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, default=str, ensure_ascii=False)}\n\n"
+
+
+def _generate(question: str, passages):
+    """Essaie le modele principal, puis le modele de secours si rien n'est encore envoye."""
+    for model in (settings.llm_model, settings.llm_fallback_model):
+        sent = False
+        try:
+            for token in stream_answer(get_llm(model), question, passages):
+                sent = True
+                yield token
+            return
+        except Exception:
+            if sent or model == settings.llm_fallback_model:
+                raise
+
+
+@router.post("/workspaces/{workspace_id}/chat")
+def chat(workspace_id: UUID, body: ChatIn, user_id: UUID = Depends(current_user_id)):
+    with connection() as conn:
+        _owned_workspace(conn, workspace_id, user_id)
+        passages = hybrid_search(conn, workspace_id, body.question)
+        conv_id = body.conversation_id
+        if conv_id:
+            ok = conn.execute(
+                "SELECT 1 FROM conversations WHERE id = %s AND workspace_id = %s",
+                (conv_id, workspace_id),
+            ).fetchone()
+            if not ok:
+                raise HTTPException(404, "Conversation introuvable")
+        else:
+            conv_id = conn.execute(
+                "INSERT INTO conversations (workspace_id) VALUES (%s) RETURNING id", (workspace_id,)
+            ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO messages (conversation_id, role, content) VALUES (%s, 'user', %s)",
+            (conv_id, body.question),
+        )
+
+    def events():
+        yield _sse("start", {"conversation_id": conv_id})
+        parts: list[str] = []
+        try:
+            for token in _generate(body.question, passages):
+                parts.append(token)
+                yield _sse("token", {"text": token})
+        except Exception:
+            yield _sse("error", {"message": "Le modèle de langage est indisponible, réessaie."})
+            return
+        answer = "".join(parts)
+        citations = extract_citations(answer, passages)
+        with connection() as conn:
+            conn.execute(
+                "INSERT INTO messages (conversation_id, role, content, citations) "
+                "VALUES (%s, 'assistant', %s, %s)",
+                (conv_id, answer, json.dumps(citations, default=str)),
+            )
+        yield _sse("done", {"citations": citations})
+
+    return StreamingResponse(events(), media_type="text/event-stream")

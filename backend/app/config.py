@@ -7,7 +7,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://docmind:docmind@localhost:5432/docmind"
     # Fournisseur LLM : openrouter | huggingface | gemini (a decider plus tard)
     llm_provider: str = "openrouter"
-    llm_model: str = ""
+    llm_model: str = "google/gemma-4-31b-it:free"
+    llm_fallback_model: str = "openrouter/free"
+    # Seuil de similarite cosinus sous lequel on refuse de repondre (a calibrer avec l'evaluation)
+    min_similarity: float = 0.30
     openrouter_api_key: str = ""
     hf_token: str = ""
     # Embeddings locaux multilingues (384 dimensions)
