@@ -1,0 +1,32 @@
+{
+  "answerable": [
+    {"q": "Qui a fondé Zorbex ?", "must": "marie dupont", "answer": "Marie Dupont"},
+    {"q": "En quelle année Zorbex a-t-elle été créée ?", "must": "fondée en 2019", "answer": "2019"},
+    {"q": "Quelles mesures le capteur Aquasense effectue-t-il ?", "must": "quatre sondes", "answer": "chlore"},
+    {"q": "Combien Zorbex a-t-elle levé en 2023 ?", "must": "4 millions", "answer": "4 millions"},
+    {"q": "Quel fonds a mené le tour d'amorçage ?", "must": "rhône capital", "answer": "Rhône Capital"},
+    {"q": "Combien de salariés compte l'entreprise Zorbex ?", "must": "38 salariés", "answer": "38"},
+    {"q": "Quelle est la durée de la batterie du capteur ?", "must": "18 mois", "answer": "18 mois"},
+    {"q": "Quel est le prix conseillé du capteur ?", "must": "149 euros", "answer": "149"},
+    {"q": "Où se déroule la phase claire de la photosynthèse ?", "must": "thylakoïdes", "answer": "thylakoïdes"},
+    {"q": "Comment s'appelle la phase sombre de la photosynthèse ?", "must": "cycle de calvin", "answer": "Calvin"},
+    {"q": "Quels sont les produits de la photosynthèse ?", "must": "une molécule de glucose", "answer": "glucose"},
+    {"q": "Pourquoi les feuilles sont-elles vertes ?", "must": "reflète la lumière verte", "answer": "verte"},
+    {"q": "À partir de quelle température le rendement de la photosynthèse chute-t-il ?", "must": "40 degrés", "answer": "40"},
+    {"q": "Combien de jours de congés payés acquiert-on par mois ?", "must": "2,5 jours", "answer": "2,5"},
+    {"q": "Combien de jours de télétravail par semaine sont autorisés ?", "must": "jusqu'à deux jours", "answer": "deux"},
+    {"q": "Quelle est la durée du congé de paternité ?", "must": "25 jours", "answer": "25"},
+    {"q": "Sous quel délai faut-il envoyer le certificat médical ?", "must": "48 heures", "answer": "48"},
+    {"q": "Quelle indemnité est versée pour le télétravail ?", "must": "20 euros", "answer": "20"}
+  ],
+  "unanswerable": [
+    "Quelle est la capitale du Japon ?",
+    "Quel est le chiffre d'affaires de Zorbex en 2024 ?",
+    "Qui est le concurrent principal de Zorbex ?",
+    "Comment fonctionne la fission nucléaire ?",
+    "Quel est le salaire moyen d'un ingénieur chez Zorbex ?",
+    "Quelle est la recette de la ratatouille ?",
+    "Combien de jours de congé sabbatique propose l'entreprise ?",
+    "Qui a gagné la coupe du monde de football en 2018 ?"
+  ]
+}
