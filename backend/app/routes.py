@@ -9,7 +9,7 @@ from .config import settings
 from .db import connection
 from .embeddings import embed
 from .llm import get_llm
-from .rag import extract_citations, stream_answer
+from .rag import extract_citations, retrieval_query, stream_answer
 from .retrieval import hybrid_search
 from .ingest.chunking import chunk_pages
 from .ingest.loaders import UnsupportedFileType, extract_pages
@@ -135,12 +135,12 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str, ensure_ascii=False)}\n\n"
 
 
-def _generate(question: str, passages):
+def _generate(question: str, passages, history):
     """Essaie le modele principal, puis le modele de secours si rien n'est encore envoye."""
     for model in (settings.llm_model, settings.llm_fallback_model):
         sent = False
         try:
-            for token in stream_answer(get_llm(model), question, passages):
+            for token in stream_answer(get_llm(model), question, passages, history):
                 sent = True
                 yield token
             return
@@ -153,8 +153,8 @@ def _generate(question: str, passages):
 def chat(workspace_id: UUID, body: ChatIn, user_id: UUID = Depends(current_user_id)):
     with connection() as conn:
         _owned_workspace(conn, workspace_id, user_id)
-        passages = hybrid_search(conn, workspace_id, body.question)
         conv_id = body.conversation_id
+        history: list[tuple[str, str]] = []
         if conv_id:
             ok = conn.execute(
                 "SELECT 1 FROM conversations WHERE id = %s AND workspace_id = %s",
@@ -162,10 +162,17 @@ def chat(workspace_id: UUID, body: ChatIn, user_id: UUID = Depends(current_user_
             ).fetchone()
             if not ok:
                 raise HTTPException(404, "Conversation introuvable")
+            rows = conn.execute(
+                "SELECT role, content FROM messages WHERE conversation_id = %s "
+                "ORDER BY created_at DESC LIMIT 6",
+                (conv_id,),
+            ).fetchall()
+            history = [(r[0], r[1]) for r in reversed(rows)]
         else:
             conv_id = conn.execute(
                 "INSERT INTO conversations (workspace_id) VALUES (%s) RETURNING id", (workspace_id,)
             ).fetchone()[0]
+        passages = hybrid_search(conn, workspace_id, retrieval_query(body.question, history))
         conn.execute(
             "INSERT INTO messages (conversation_id, role, content) VALUES (%s, 'user', %s)",
             (conv_id, body.question),
@@ -175,7 +182,7 @@ def chat(workspace_id: UUID, body: ChatIn, user_id: UUID = Depends(current_user_
         yield _sse("start", {"conversation_id": conv_id})
         parts: list[str] = []
         try:
-            for token in _generate(body.question, passages):
+            for token in _generate(body.question, passages, history):
                 parts.append(token)
                 yield _sse("token", {"text": token})
         except Exception:

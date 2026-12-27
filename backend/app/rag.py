@@ -25,13 +25,25 @@ def has_enough_evidence(passages: list[Passage]) -> bool:
     return bool(passages) and max(p.similarity for p in passages) >= settings.min_similarity
 
 
-def build_messages(question: str, passages: list[Passage]) -> list[tuple[str, str]]:
+ROLE_MAP = {"user": "human", "assistant": "ai"}
+
+
+def retrieval_query(question: str, history: list[tuple[str, str]]) -> str:
+    """Une question de suivi ("et lui ?") est trop pauvre seule : on y joint la derniere question."""
+    previous = [text for role, text in history if role == "user"]
+    return f"{previous[-1]} {question}" if previous else question
+
+
+def build_messages(
+    question: str, passages: list[Passage], history: list[tuple[str, str]] | None = None
+) -> list[tuple[str, str]]:
     blocks = [
         f'<source id="{i}" document="{p.filename}" page="{p.page}">\n{p.content}\n</source>'
         for i, p in enumerate(passages, start=1)
     ]
     user = "Extraits :\n" + "\n".join(blocks) + f"\n\nQuestion : {question}"
-    return [("system", SYSTEM_PROMPT), ("human", user)]
+    past = [(ROLE_MAP[role], text) for role, text in (history or [])]
+    return [("system", SYSTEM_PROMPT), *past, ("human", user)]
 
 
 def extract_citations(answer: str, passages: list[Passage]) -> list[dict]:
@@ -50,11 +62,13 @@ def extract_citations(answer: str, passages: list[Passage]) -> list[dict]:
     ]
 
 
-def stream_answer(llm, question: str, passages: list[Passage]) -> Iterator[str]:
+def stream_answer(
+    llm, question: str, passages: list[Passage], history: list[tuple[str, str]] | None = None
+) -> Iterator[str]:
     """Genere la reponse token par token. Sans preuve suffisante, le LLM n'est jamais appele."""
     if not has_enough_evidence(passages):
         yield NO_EVIDENCE_MESSAGE
         return
-    for chunk in llm.stream(build_messages(question, passages)):
+    for chunk in llm.stream(build_messages(question, passages, history)):
         if chunk.content:
             yield chunk.content
