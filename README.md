@@ -50,3 +50,11 @@ docker run --rm --network container:docmind-frontend-1 -v "$PWD/frontend/e2e:/wo
 - Sans `SUPABASE_URL`, le backend utilise un utilisateur de dev, mais refuse de demarrer si `ENVIRONMENT=production`.
 - Base Supabase : `db/supabase/0001_init.sql` (RLS activee sans politique : l'API publique ne lit rien, seul le backend accede aux donnees).
 - Quotas par utilisateur : 10 espaces, 20 documents par espace, 50 questions par jour (reglables dans `backend/app/config.py`).
+
+## Deploiement
+1. **Base** : Supabase (schema deja applique, voir `db/supabase/0001_init.sql`). Recuperer l'URI *Session pooler* dans Project settings > Database : c'est `DATABASE_URL`.
+2. **Backend** (Render, `render.yaml`) : renseigner `DATABASE_URL`, `OPENROUTER_API_KEY` et `CORS_ORIGINS` (URL du frontend). `ENVIRONMENT=production` impose l'authentification.
+3. **Frontend** (Vercel, dossier `frontend`) : `NEXT_PUBLIC_API_URL` (URL Render), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (cle publique, concue pour le navigateur).
+4. Supabase > Authentication > URL Configuration : ajouter l'URL Vercel comme *Site URL*.
+
+Limites du palier gratuit : le backend Render s'endort apres inactivite (premiere requete lente) et ses 512 Mo de memoire sont justes pour le modele d'embeddings.
