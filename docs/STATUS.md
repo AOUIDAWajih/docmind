@@ -18,17 +18,18 @@ Dernière mise à jour : 2026-12-28.
 | Supabase | Projet `docmind` (eu-west-3, plan gratuit), schéma appliqué, 0 utilisateur, 0 donnée |
 | Config déploiement | `render.yaml` (backend), README (étapes Render + Vercel) |
 
+## Déploiement (2026-12-28)
+
+- Dépôt public : https://github.com/AOUIDAWajih/docmind (secret scanning + push protection activés).
+- Frontend : Vercel, projet `docmind-app`, https://docmind-app-lovat.vercel.app (en ligne).
+- Backend : Render, service `docmind-api` (plan gratuit, Francfort), https://docmind-api-n43v.onrender.com (`/health` OK).
+- Audit de sécurité fait : historique git sans secret ni e-mail, `pip-audit` et `npm audit` propres (hors `pillow`, sans correctif, non utilisé pour des images), upload borné, `/docs` masqué en production, CORS strict, conteneur non-root, droits `anon`/`authenticated` retirés sur Supabase, RLS actif.
+
 ## Reste à faire
 
-1. **Déploiement** (bloqué par deux choses de l'utilisateur) :
-   - `DATABASE_URL` : Supabase > Project settings > Database > URI *Session pooler*, à saisir directement dans Render (ne pas la coller dans le chat).
-   - Accord pour exposer publiquement (les modèles utiliseront la clé OpenRouter, protégée par les quotas).
-   - Puis : service Render (accès au dépôt privé), `CORS_ORIGINS` = URL Vercel, projet Vercel avec `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, Site URL Supabase Auth = URL Vercel.
-2. **Test du mode Privé avec le vrai LLM** (WebGPU) dans Chrome/Edge : `docker compose up` puis http://localhost:3000/prive.
-3. **Vérifier la mémoire Render** (512 Mo gratuits, modèle d'embeddings) et le démarrage à froid.
-4. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise, visibilité du dépôt, démo en ligne dans le README.
-
-## Notes
-
-- Dev local : `.env` active l'auth Supabase. Pour travailler sans compte, vider `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-- Les clés ne sont jamais committées (`.env` ignoré).
+1. **Render > docmind-api > Environment** : ajouter `DATABASE_URL` (URI du Session pooler, avec `?sslmode=require` à la fin) et `OPENROUTER_API_KEY`. L'enregistrement redéploie le service et applique aussi `CORS_ORIGINS`.
+2. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app, et l'ajouter aux Redirect URLs. Vérifier aussi : confirmation d'e-mail, longueur minimale du mot de passe.
+3. **Test de bout en bout en ligne** : inscription, envoi d'un document, question avec citation, refus hors sujet (le premier appel réveille le service gratuit, comptez ~1 minute).
+4. **Test du mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge) sur le site en ligne.
+5. Vérifier la mémoire Render (512 Mo) pendant un envoi de document.
+6. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise, lien de démo dans le README.

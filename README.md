@@ -2,6 +2,8 @@
 
 Plateforme RAG "Grounded AI" : on depose des documents, on pose des questions, et les reponses ne viennent que des documents, avec citations (page + passage). Si la preuve manque, le systeme refuse de repondre.
 
+**Démo :** https://docmind-app-lovat.vercel.app (le premier appel réveille le backend gratuit, ~1 min)
+
 ## Stack
 - Backend : FastAPI + LangChain (loaders, splitters) + pipeline RAG custom
 - BDD : PostgreSQL + pgvector (Docker en local, Supabase en prod)
