@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     # Embeddings locaux multilingues (384 dimensions)
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
+    # local (fastembed, ~750 Mo de RAM) | remote (API Hugging Face, pour les hebergeurs a 512 Mo)
+    embedding_backend: str = "local"
     cors_origins: str = "http://localhost:3000"
     # Quotas par utilisateur (protegent le quota LLM et la base une fois le site public)
     max_workspaces: int = 10

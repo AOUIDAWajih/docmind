@@ -27,9 +27,11 @@ Dernière mise à jour : 2026-12-28.
 
 ## Reste à faire
 
-1. **Render > docmind-api > Environment** : ajouter `DATABASE_URL` (URI du Session pooler, avec `?sslmode=require` à la fin) et `OPENROUTER_API_KEY`. L'enregistrement redéploie le service et applique aussi `CORS_ORIGINS`.
-2. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app, et l'ajouter aux Redirect URLs. Vérifier aussi : confirmation d'e-mail, longueur minimale du mot de passe.
-3. **Test de bout en bout en ligne** : inscription, envoi d'un document, question avec citation, refus hors sujet (le premier appel réveille le service gratuit, comptez ~1 minute).
-4. **Test du mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge) sur le site en ligne.
-5. Vérifier la mémoire Render (512 Mo) pendant un envoi de document.
-6. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise, lien de démo dans le README.
+Constat (2026-12-28) : le modèle d'embeddings local demande ~750 Mo de RAM, Render gratuit n'en a que 512 (le service est tué à l'envoi d'un document). Hugging Face Spaces Docker est devenu payant (PRO). Solution retenue : mode `EMBEDDING_BACKEND=remote` (même modèle, API d'inférence Hugging Face), implémenté et testé en local, non testé en ligne.
+
+1. **Créer un jeton Hugging Face** (huggingface.co/settings/tokens, type *Fine-grained*, cocher « Make calls to Inference Providers ») et le mettre dans `.env` (`HF_TOKEN`) et dans Render (`HF_TOKEN`).
+2. **Tester l'API d'inférence** avec ce jeton (le modèle `paraphrase-multilingual-MiniLM-L12-v2` doit répondre en 384 dimensions). Si le modèle n'est pas servi gratuitement : plan B = modèle local plus petit (anglais seulement) ou hébergeur avec plus de RAM.
+3. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
+4. **Test de bout en bout en ligne** : connexion OK, création d'espace OK (déjà vérifiés) ; reste envoi de document, question avec citation, refus hors sujet.
+5. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
+6. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
