@@ -19,7 +19,6 @@ from .ingest.loaders import DocumentTooLarge, UnsupportedFileType, extract_pages
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-MAX_CHUNKS_PER_DOCUMENT = 1500  # borne le cout CPU des embeddings et la taille en base
 
 class WorkspaceIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -48,8 +47,10 @@ def _prepare_document(filename: str, data: bytes):
     chunks = chunk_pages(pages)
     if not chunks:
         raise HTTPException(422, "Aucun texte extractible dans ce document")
-    if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
-        raise HTTPException(413, "Document trop long (trop de passages à indexer)")
+    if len(chunks) > settings.max_chunks_per_document:
+        raise HTTPException(
+            413, f"Document trop long : {len(chunks)} passages (max {settings.max_chunks_per_document})"
+        )
     return pages, chunks, embed([c.content for c in chunks])
 
 

@@ -39,7 +39,7 @@ def test_oversized_upload_is_rejected(user, monkeypatch):
 
 
 def test_too_many_chunks_is_rejected(user, monkeypatch):
-    monkeypatch.setattr(routes, "MAX_CHUNKS_PER_DOCUMENT", 1)
+    monkeypatch.setattr(routes.settings, "max_chunks_per_document", 1)
     text = ("Une phrase assez longue pour remplir un passage. " * 80).encode()
     r = client.post(f"/workspaces/{_ws()}/documents", files={"file": ("a.txt", text)})
     assert r.status_code == 413

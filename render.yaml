@@ -20,6 +20,8 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: MAX_CHUNKS_PER_DOCUMENT
+        value: "120"  # ~2 min de calcul max sur le CPU gratuit
       - key: LLM_PROVIDER
         value: openrouter
       - key: LLM_MODEL

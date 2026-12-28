@@ -25,11 +25,16 @@ Dernière mise à jour : 2026-12-28.
 - Backend : Render, service `docmind-api` (plan gratuit, Francfort), https://docmind-api-n43v.onrender.com (`/health` OK).
 - Audit de sécurité fait : historique git sans secret ni e-mail, `pip-audit` et `npm audit` propres (hors `pillow`, sans correctif, non utilisé pour des images), upload borné, `/docs` masqué en production, CORS strict, conteneur non-root, droits `anon`/`authenticated` retirés sur Supabase, RLS actif.
 
+## Vérifié en ligne (2026-12-28)
+
+- Parcours complet sur la production : connexion Supabase, création d'espace, envoi de document, réponses citées (« Marie Dupont à Lyon [1] », « 42 grammes [1] »), refus hors sujet et refus d'une information absente.
+- Mémoire Render : ~410 Mo sur 512 pendant un gros envoi, aucun plantage.
+- Limite du plan gratuit : 0,15 CPU, soit ~1 passage par seconde (52 passages = 49 s). `MAX_CHUNKS_PER_DOCUMENT=120` sur Render (≈ 2 min, ~35 pages de texte) ; au-delà, refus clair (413).
+
 ## Reste à faire
 
-Constat (2026-12-28) : l'envoi de document plantait sur Render gratuit (512 Mo). Cause : le modèle d'embeddings + son tokenizer prenaient ~750 Mo. Corrigé sans payer : modèle ONNX stocké en données externes (projeté en mémoire) et tokenizer SentencePiece (5 Mo) à la place de `tokenizers` (300 Mo). Mesuré : pic à 367 Mo sous une limite de 512 Mo, vecteurs identiques en direction à ceux de l'ancien chargeur (cosinus 1,0). Hugging Face Spaces Docker (PRO) et l'API d'inférence (carte bancaire) ont été écartés : pas gratuits.
-
-1. **Vérifier en ligne** après le redéploiement Render : envoi de document, question avec citation, refus hors sujet.
-2. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
+1. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
+2. **Test dans un vrai navigateur** sur https://docmind-app-lovat.vercel.app : inscription par e-mail, envoi d'un PDF, chat.
 3. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
-4. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
+4. Render ne redéploie pas tout seul après un push (pas de webhook GitHub) : déclencher le déploiement depuis le tableau de bord ou via l'API. À régler en connectant GitHub à Render, ou garder le déclenchement manuel.
+5. Pistes ensuite : envoi en arrière-plan pour les gros documents, monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.

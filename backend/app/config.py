@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     max_workspaces: int = 10
     max_documents_per_workspace: int = 20
     daily_message_limit: int = 50
+    # Passages par document : borne le temps de calcul (~1 passage/s sur 0,15 CPU gratuit)
+    max_chunks_per_document: int = 1500
     # development | production. En production, SUPABASE_URL est obligatoire.
     environment: str = "development"
     supabase_url: str = ""
