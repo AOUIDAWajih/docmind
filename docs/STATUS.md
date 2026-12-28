@@ -13,7 +13,8 @@ Dernière mise à jour : 2026-12-28.
 | Mode Privé | `/prive` : tout dans le navigateur (pdf.js, transformers.js, IndexedDB, WebLLM). Testé sans WebGPU : extraction, vecteurs, refus hors sujet, aucune requête sortante |
 | Auth | Supabase Auth, JWT ES256 vérifié via JWKS, isolation entre utilisateurs testée (404 sur les données d'autrui) |
 | Quotas | 10 espaces, 20 documents par espace, 50 questions par jour (HTTP 429) |
-| Tests | Backend : 28 tests. Frontend : eslint, tsc, 10 tests, build |
+| Tests | Backend : 36 tests. Frontend : eslint, tsc, 15 tests, build |
+| Interface | Refonte « surligneur » (commit deb5545) : palette encre / papier / jaune réservé aux preuves, Literata + Schibsted Grotesk, réponses en dossier avec marqueurs cliquables qui ouvrent le passage source et surlignent la phrase d'appui, état de refus dédié, accueil avec exemple animé, glisser-déposer, tiroir et panneau bas sur mobile. Vérifiée en captures (bureau, mobile 390 et 320 px) |
 | CI | GitHub Actions verte (backend avec pgvector + frontend) |
 | Supabase | Projet `docmind` (eu-west-3, plan gratuit), schéma appliqué, 0 utilisateur, 0 donnée |
 | Config déploiement | `render.yaml` (backend), README (étapes Render + Vercel) |
@@ -33,8 +34,7 @@ Dernière mise à jour : 2026-12-28.
 
 ## Reste à faire
 
-1. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
-2. **Test dans un vrai navigateur** sur https://docmind-app-lovat.vercel.app : inscription par e-mail, envoi d'un PDF, chat.
-3. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
-4. Render ne redéploie pas tout seul après un push (pas de webhook GitHub) : déclencher le déploiement depuis le tableau de bord ou via l'API. À régler en connectant GitHub à Render, ou garder le déclenchement manuel.
-5. Pistes ensuite : envoi en arrière-plan pour les gros documents, monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
+1. **Inscription réelle par e-mail** sur https://docmind-app-lovat.vercel.app (Site URL Supabase réglée) : vérifier que le lien de confirmation ramène bien sur le site.
+2. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
+3. Render ne redéploie pas tout seul après un push (pas de webhook GitHub) : déclencher le déploiement depuis le tableau de bord ou via l'API. À régler en connectant GitHub à Render, ou garder le déclenchement manuel. (Vercel, lui, redéploie à chaque push.)
+4. Pistes ensuite : envoi en arrière-plan pour les gros documents, monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
