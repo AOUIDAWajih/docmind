@@ -31,3 +31,16 @@ Jeu de test : 3 documents, 18 questions avec reponse, 8 pieges sans reponse (`ba
 | Pieges correctement refuses | 8 / 8 |
 
 Le seuil de similarite seul ne suffit pas a refuser : une question hors sujet est bloquee avant le LLM, mais une question sur le meme sujet que les documents (ex. le chiffre d'affaires d'une societe dont on ne parle que de la creation) passe le seuil et c'est le LLM qui refuse, via ses consignes. Petit jeu de test : ces chiffres sont indicatifs, pas une garantie.
+
+## Mode Prive (100 % navigateur)
+Page `/prive` : extraction (pdf.js, mammoth), embeddings (transformers.js), recherche hybride BM25 + vecteurs, stockage IndexedDB et LLM WebGPU (WebLLM) tournent dans le navigateur. Aucun document ni aucune question n'est envoye a un serveur ; seuls les modeles et moteurs sont telecharges (Hugging Face, jsDelivr) puis mis en cache. Necessite Chrome ou Edge recent (WebGPU) pour generer les reponses.
+
+## Tests
+```
+docker compose exec backend pytest                      # backend
+docker compose exec frontend npm test                   # logique du mode Prive
+# test navigateur reel (Chromium + Playwright), site lance sur localhost:3000 :
+docker run --rm --network container:docmind-frontend-1 -v "$PWD/frontend/e2e:/work:ro" \
+  mcr.microsoft.com/playwright:v1.50.0-noble sh -c \
+  "mkdir /t && cd /t && cp /work/* . && npm i --silent playwright@1.50.0 && node private-mode.mjs"
+```

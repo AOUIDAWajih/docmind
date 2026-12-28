@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import Chat from "@/components/Chat";
 import {
   Doc,
@@ -9,6 +10,7 @@ import {
   deleteDocument,
   listDocuments,
   listWorkspaces,
+  streamChat,
   uploadDocument,
 } from "@/lib/api";
 
@@ -89,6 +91,12 @@ export default function Home() {
         <div className="p-4">
           <h1 className="text-lg font-bold tracking-tight">DocMind AI</h1>
           <p className="text-xs text-zinc-500">Réponses fondées sur tes documents</p>
+          <Link
+            href="/prive"
+            className="mt-3 block rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+          >
+            🔒 Mode Privé : tout reste dans ton navigateur →
+          </Link>
         </div>
         <div className="px-3">
           <button
@@ -158,7 +166,7 @@ export default function Home() {
 
       <main className="flex min-w-0 flex-1 flex-col">
         {current ? (
-          <Chat key={current} workspaceId={current} />
+          <Chat key={current} ask={(q, c, h) => streamChat(current, q, c, h)} />
         ) : (
           <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
             {error || "Crée un espace de travail pour commencer."}

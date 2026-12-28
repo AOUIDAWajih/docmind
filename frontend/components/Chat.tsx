@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Citation, streamChat } from "@/lib/api";
+import type { AskFn, Citation } from "@/lib/api";
 
 type Message = {
   role: "user" | "assistant";
@@ -10,7 +10,7 @@ type Message = {
   error?: boolean;
 };
 
-export default function Chat({ workspaceId }: { workspaceId: string }) {
+export default function Chat({ ask, disabledReason }: { ask: AskFn; disabledReason?: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,16 +30,25 @@ export default function Chat({ workspaceId }: { workspaceId: string }) {
     if (!question || busy) return;
     setInput("");
     setBusy(true);
+    const history = messages
+      .filter((m) => m.text && !m.error)
+      .slice(-6)
+      .map((m) => [m.role, m.text] as ["user" | "assistant", string]);
     setMessages((p) => [...p, { role: "user", text: question }, { role: "assistant", text: "" }]);
     try {
-      await streamChat(workspaceId, question, conversationId, {
-        onStart: setConversationId,
-        onToken: (t) => patchLast((m) => ({ ...m, text: m.text + t })),
-        onDone: (citations) => patchLast((m) => ({ ...m, citations })),
-        onError: (message) => patchLast((m) => ({ ...m, text: message, error: true })),
-      });
+      await ask(
+        question,
+        conversationId,
+        {
+          onStart: setConversationId,
+          onToken: (t) => patchLast((m) => ({ ...m, text: m.text + t })),
+          onDone: (citations) => patchLast((m) => ({ ...m, citations })),
+          onError: (message) => patchLast((m) => ({ ...m, text: message, error: true })),
+        },
+        history,
+      );
     } catch {
-      patchLast((m) => ({ ...m, text: "Connexion au serveur impossible.", error: true }));
+      patchLast((m) => ({ ...m, text: "Une erreur est survenue, réessaie.", error: true }));
     }
     setBusy(false);
   }
@@ -96,13 +105,15 @@ export default function Chat({ workspaceId }: { workspaceId: string }) {
           className="flex gap-2 border-t border-zinc-200 p-4"
         >
           <input
+            disabled={!!disabledReason}
+            title={disabledReason}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Pose ta question…"
             className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
           />
           <button
-            disabled={busy || !input.trim()}
+            disabled={busy || !input.trim() || !!disabledReason}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
           >
             Envoyer

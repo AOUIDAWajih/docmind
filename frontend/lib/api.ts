@@ -41,12 +41,22 @@ export const uploadDocument = (ws: string, file: File) => {
 export const deleteDocument = (ws: string, id: string) =>
   fetch(`${API}/workspaces/${ws}/documents/${id}`, { method: "DELETE" });
 
-type ChatHandlers = {
+export type ChatHandlers = {
   onStart: (conversationId: string) => void;
   onToken: (text: string) => void;
   onDone: (citations: Citation[]) => void;
   onError: (message: string) => void;
 };
+
+export type History = ["user" | "assistant", string][];
+
+/** Fonction qui repond a une question : serveur (Cloud) ou navigateur (Prive). */
+export type AskFn = (
+  question: string,
+  conversationId: string | null,
+  handlers: ChatHandlers,
+  history: History,
+) => Promise<void>;
 
 /** Lit le flux SSE du backend (events: start, token, done, error). */
 export async function streamChat(
