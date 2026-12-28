@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from .auth import current_user_id
 from .config import settings
 from .db import connection
 from .embeddings import embed
@@ -17,14 +18,6 @@ from .ingest.loaders import UnsupportedFileType, extract_pages
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-
-# TODO: remplacer par la verification du JWT Supabase. En attendant, un utilisateur de dev.
-DEV_USER_ID = UUID("00000000-0000-0000-0000-000000000001")
-
-
-def current_user_id() -> UUID:
-    return DEV_USER_ID
-
 
 class WorkspaceIn(BaseModel):
     name: str
@@ -45,6 +38,11 @@ def create_workspace(body: WorkspaceIn, user_id: UUID = Depends(current_user_id)
     if body.mode not in {"personal", "legal", "research", "enterprise"}:
         raise HTTPException(422, "Mode invalide")
     with connection() as conn:
+        owned = conn.execute(
+            "SELECT count(*) FROM workspaces WHERE owner_id = %s", (user_id,)
+        ).fetchone()[0]
+        if owned >= settings.max_workspaces:
+            raise HTTPException(429, f"Limite atteinte : {settings.max_workspaces} espaces maximum")
         row = conn.execute(
             "INSERT INTO workspaces (owner_id, name, mode) VALUES (%s, %s, %s) "
             "RETURNING id, name, mode",
@@ -67,6 +65,15 @@ def list_workspaces(user_id: UUID = Depends(current_user_id)):
 async def upload_document(
     workspace_id: UUID, file: UploadFile, user_id: UUID = Depends(current_user_id)
 ):
+    with connection() as conn:  # verifie l'acces et le quota AVANT le travail couteux
+        _owned_workspace(conn, workspace_id, user_id)
+        count = conn.execute(
+            "SELECT count(*) FROM documents WHERE workspace_id = %s", (workspace_id,)
+        ).fetchone()[0]
+    if count >= settings.max_documents_per_workspace:
+        raise HTTPException(
+            429, f"Limite atteinte : {settings.max_documents_per_workspace} documents par espace"
+        )
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Fichier trop volumineux (max 20 Mo)")
@@ -153,6 +160,17 @@ def _generate(question: str, passages, history):
 def chat(workspace_id: UUID, body: ChatIn, user_id: UUID = Depends(current_user_id)):
     with connection() as conn:
         _owned_workspace(conn, workspace_id, user_id)
+        used = conn.execute(
+            "SELECT count(*) FROM messages m "
+            "JOIN conversations c ON c.id = m.conversation_id "
+            "JOIN workspaces w ON w.id = c.workspace_id "
+            "WHERE w.owner_id = %s AND m.role = 'user' AND m.created_at > now() - interval '1 day'",
+            (user_id,),
+        ).fetchone()[0]
+        if used >= settings.daily_message_limit:
+            raise HTTPException(
+                429, f"Limite quotidienne atteinte ({settings.daily_message_limit} questions par jour)"
+            )
         conv_id = body.conversation_id
         history: list[tuple[str, str]] = []
         if conv_id:

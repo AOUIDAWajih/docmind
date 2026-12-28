@@ -8,6 +8,19 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: docmind
+          POSTGRES_PASSWORD: docmind
+          POSTGRES_DB: docmind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docmind" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://docmind:docmind@localhost:5432/docmind
     defaults:
       run:
         working-directory: backend
@@ -19,6 +32,8 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Apply database schema
+        run: PGPASSWORD=docmind psql -h localhost -U docmind -d docmind -f ../db/migrations/0001_init.sql
       - run: pytest -q
 
   frontend:

@@ -44,3 +44,9 @@ docker run --rm --network container:docmind-frontend-1 -v "$PWD/frontend/e2e:/wo
   mcr.microsoft.com/playwright:v1.50.0-noble sh -c \
   "mkdir /t && cd /t && cp /work/* . && npm i --silent playwright@1.50.0 && node private-mode.mjs"
 ```
+
+## Authentification et quotas
+- Connexion par Supabase Auth (email + mot de passe). Le backend verifie le JWT (signature ES256 via JWKS, audience, emetteur, expiration) et filtre chaque requete par proprietaire : un utilisateur ne peut ni lire, ni interroger, ni supprimer les documents d'un autre (404).
+- Sans `SUPABASE_URL`, le backend utilise un utilisateur de dev, mais refuse de demarrer si `ENVIRONMENT=production`.
+- Base Supabase : `db/supabase/0001_init.sql` (RLS activee sans politique : l'API publique ne lit rien, seul le backend accede aux donnees).
+- Quotas par utilisateur : 10 espaces, 20 documents par espace, 50 questions par jour (reglables dans `backend/app/config.py`).

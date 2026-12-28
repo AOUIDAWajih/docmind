@@ -1,3 +1,5 @@
+import { accessToken } from "./supabase";
+
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type Workspace = { id: string; name: string; mode: string };
@@ -9,6 +11,14 @@ export type Citation = {
   passage: string;
 };
 
+/** fetch qui ajoute le jeton de connexion quand l'authentification est active. */
+async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const token = await accessToken();
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return fetch(input, { ...init, headers });
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -18,28 +28,28 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const listWorkspaces = () =>
-  fetch(`${API}/workspaces`).then((r) => json<Workspace[]>(r));
+  authFetch(`${API}/workspaces`).then((r) => json<Workspace[]>(r));
 
 export const createWorkspace = (name: string) =>
-  fetch(`${API}/workspaces`, {
+  authFetch(`${API}/workspaces`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name }),
   }).then((r) => json<Workspace>(r));
 
 export const listDocuments = (ws: string) =>
-  fetch(`${API}/workspaces/${ws}/documents`).then((r) => json<Doc[]>(r));
+  authFetch(`${API}/workspaces/${ws}/documents`).then((r) => json<Doc[]>(r));
 
 export const uploadDocument = (ws: string, file: File) => {
   const form = new FormData();
   form.append("file", file);
-  return fetch(`${API}/workspaces/${ws}/documents`, { method: "POST", body: form }).then(
+  return authFetch(`${API}/workspaces/${ws}/documents`, { method: "POST", body: form }).then(
     (r) => json<{ id: string; chunks: number }>(r),
   );
 };
 
 export const deleteDocument = (ws: string, id: string) =>
-  fetch(`${API}/workspaces/${ws}/documents/${id}`, { method: "DELETE" });
+  authFetch(`${API}/workspaces/${ws}/documents/${id}`, { method: "DELETE" });
 
 export type ChatHandlers = {
   onStart: (conversationId: string) => void;
@@ -65,7 +75,7 @@ export async function streamChat(
   conversationId: string | null,
   h: ChatHandlers,
 ) {
-  const res = await fetch(`${API}/workspaces/${ws}/chat`, {
+  const res = await authFetch(`${API}/workspaces/${ws}/chat`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ question, conversation_id: conversationId }),

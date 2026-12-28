@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
     cors_origins: str = "http://localhost:3000"
+    # Quotas par utilisateur (protegent le quota LLM et la base une fois le site public)
+    max_workspaces: int = 10
+    max_documents_per_workspace: int = 20
+    daily_message_limit: int = 50
+    # development | production. En production, SUPABASE_URL est obligatoire.
+    environment: str = "development"
+    supabase_url: str = ""
 
 
 settings = Settings()
