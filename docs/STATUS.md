@@ -9,7 +9,7 @@ Dernière mise à jour : 2026-12-28.
 | Ingestion | PDF / DOCX / TXT / MD, extraction par page, découpage 900/150, embeddings locaux (ONNX Runtime, 384 dims) |
 | Recherche | Hybride pgvector (cosinus) + plein texte Postgres, fusion RRF, seuil de preuve 0,15 |
 | Chat | Réponses en streaming (SSE) via OpenRouter, citations `[n]` validées, refus si pas de preuve, historique de conversation |
-| Évaluation | `python -m eval.run [--llm]` : Recall@3 100 %, MRR 0,91, 15/18 réponses correctes, 8/8 pièges refusés |
+| Évaluation | `python -m eval.run [--llm]` : Recall@1 94 %, Recall@3 100 %, MRR 0,97 (embeddings ONNX), 15/18 réponses correctes, 8/8 pièges refusés |
 | Mode Privé | `/prive` : tout dans le navigateur (pdf.js, transformers.js, IndexedDB, WebLLM). Testé sans WebGPU : extraction, vecteurs, refus hors sujet, aucune requête sortante |
 | Auth | Supabase Auth, JWT ES256 vérifié via JWKS, isolation entre utilisateurs testée (404 sur les données d'autrui) |
 | Quotas | 10 espaces, 20 documents par espace, 50 questions par jour (HTTP 429) |
@@ -34,7 +34,22 @@ Dernière mise à jour : 2026-12-28.
 
 ## Reste à faire
 
-1. **Inscription réelle par e-mail** sur https://docmind-app-lovat.vercel.app (Site URL Supabase réglée) : vérifier que le lien de confirmation ramène bien sur le site.
-2. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
-3. Render ne redéploie pas tout seul après un push (pas de webhook GitHub) : déclencher le déploiement depuis le tableau de bord ou via l'API. À régler en connectant GitHub à Render, ou garder le déclenchement manuel. (Vercel, lui, redéploie à chaque push.)
-4. Pistes ensuite : envoi en arrière-plan pour les gros documents, monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
+Testé par l'utilisateur le 2026-12-28 : tout marche, mais c'est lent. Mesures : réveil du serveur 33 s, puis 0,25 s par requête ; indexation ~1 passage par seconde.
+
+### Vitesse (priorité, tout reste gratuit)
+1. **Garder le serveur éveillé** : surveillance UptimeRobot (gratuite) qui appelle `https://docmind-api-n43v.onrender.com/health` toutes les 10 min. Supprime les ~30 s de réveil. Render gratuit = 750 h/mois, un service allumé en continu ≈ 744 h : ça passe, mais ce sera le seul service Render gratuit. L'utilisateur a dit « on fait ça après ».
+2. **Embeddings calculés dans le navigateur** pour le mode Cloud : même modèle que le mode Privé (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, 384 dims, compatible avec le serveur). Le navigateur envoie passages + vecteurs, le serveur vérifie les dimensions et enregistre. Indexation 5 à 10 fois plus rapide, et on peut lever `MAX_CHUNKS_PER_DOCUMENT=120`.
+3. **Indexation en arrière-plan** avec statut (en cours, prêt, erreur) au lieu d'une requête qui attend la fin.
+4. **LLM plus rapide** : Groq (offre gratuite, clé à créer par l'utilisateur) ou un modèle OpenRouter plus petit.
+
+### À vérifier
+5. **Inscription réelle par e-mail** sur https://docmind-app-lovat.vercel.app : le lien de confirmation doit ramener sur le site.
+6. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge) : téléchargement, réponse, refus.
+
+### Exploitation
+7. Render ne redéploie pas tout seul après un push (pas de webhook GitHub) : déclencher le déploiement depuis le tableau de bord ou via l'API, ou connecter GitHub à Render. (Vercel redéploie à chaque push.)
+8. Monitoring : Langfuse (traces LLM) et Sentry (erreurs).
+
+### Produit
+9. Modes métier : juridique, recherche, entreprise.
+10. Export d'une réponse avec ses sources ; capture de l'écran de réponse (marqueur + passage surligné) pour le README et le portfolio.
