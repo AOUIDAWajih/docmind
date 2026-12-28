@@ -14,7 +14,7 @@ Dernière mise à jour : 2026-12-28.
 | Auth | Supabase Auth, JWT ES256 vérifié via JWKS, isolation entre utilisateurs testée (404 sur les données d'autrui) |
 | Quotas | 10 espaces, 20 documents par espace, 50 questions par jour (HTTP 429) |
 | Tests | Backend : 36 tests. Frontend : eslint, tsc, 15 tests, build |
-| Interface | Refonte « surligneur » (commit deb5545) : palette encre / papier / jaune réservé aux preuves, Literata + Schibsted Grotesk, réponses en dossier avec marqueurs cliquables qui ouvrent le passage source et surlignent la phrase d'appui, état de refus dédié, accueil avec exemple animé, glisser-déposer, tiroir et panneau bas sur mobile. Vérifiée en captures (bureau, mobile 390 et 320 px) |
+| Interface | Refonte « surligneur » (2026-12-28) : palette encre / papier / jaune réservé aux preuves, Literata + Schibsted Grotesk, réponses en dossier avec marqueurs cliquables qui ouvrent le passage source et surlignent la phrase d'appui, état de refus dédié, accueil avec exemple animé, glisser-déposer, tiroir et panneau bas sur mobile. Vérifiée en captures (bureau, mobile 390 et 320 px) |
 | CI | GitHub Actions verte (backend avec pgvector + frontend) |
 | Supabase | Projet `docmind` (eu-west-3, plan gratuit), schéma appliqué, 0 utilisateur, 0 donnée |
 | Config déploiement | `render.yaml` (backend), README (étapes Render + Vercel) |
