@@ -6,8 +6,8 @@ Dernière mise à jour : 2026-12-28.
 
 | Domaine | Détail |
 |---|---|
-| Ingestion | PDF / DOCX / TXT / MD, extraction par page, découpage 900/150, embeddings locaux (fastembed, 384 dims) |
-| Recherche | Hybride pgvector (cosinus) + plein texte Postgres, fusion RRF, seuil de preuve 0,20 |
+| Ingestion | PDF / DOCX / TXT / MD, extraction par page, découpage 900/150, embeddings locaux (ONNX Runtime, 384 dims) |
+| Recherche | Hybride pgvector (cosinus) + plein texte Postgres, fusion RRF, seuil de preuve 0,15 |
 | Chat | Réponses en streaming (SSE) via OpenRouter, citations `[n]` validées, refus si pas de preuve, historique de conversation |
 | Évaluation | `python -m eval.run [--llm]` : Recall@3 100 %, MRR 0,91, 15/18 réponses correctes, 8/8 pièges refusés |
 | Mode Privé | `/prive` : tout dans le navigateur (pdf.js, transformers.js, IndexedDB, WebLLM). Testé sans WebGPU : extraction, vecteurs, refus hors sujet, aucune requête sortante |
@@ -27,11 +27,9 @@ Dernière mise à jour : 2026-12-28.
 
 ## Reste à faire
 
-Constat (2026-12-28) : le modèle d'embeddings local demande ~750 Mo de RAM, Render gratuit n'en a que 512 (le service est tué à l'envoi d'un document). Hugging Face Spaces Docker est devenu payant (PRO). Solution retenue : mode `EMBEDDING_BACKEND=remote` (même modèle, API d'inférence Hugging Face), implémenté et testé en local, non testé en ligne.
+Constat (2026-12-28) : l'envoi de document plantait sur Render gratuit (512 Mo). Cause : le modèle d'embeddings + son tokenizer prenaient ~750 Mo. Corrigé sans payer : modèle ONNX stocké en données externes (projeté en mémoire) et tokenizer SentencePiece (5 Mo) à la place de `tokenizers` (300 Mo). Mesuré : pic à 367 Mo sous une limite de 512 Mo, vecteurs identiques en direction à ceux de l'ancien chargeur (cosinus 1,0). Hugging Face Spaces Docker (PRO) et l'API d'inférence (carte bancaire) ont été écartés : pas gratuits.
 
-1. **Créer un jeton Hugging Face** (huggingface.co/settings/tokens, type *Fine-grained*, cocher « Make calls to Inference Providers ») et le mettre dans `.env` (`HF_TOKEN`) et dans Render (`HF_TOKEN`).
-2. **Tester l'API d'inférence** avec ce jeton (le modèle `paraphrase-multilingual-MiniLM-L12-v2` doit répondre en 384 dimensions). Si le modèle n'est pas servi gratuitement : plan B = modèle local plus petit (anglais seulement) ou hébergeur avec plus de RAM.
-3. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
-4. **Test de bout en bout en ligne** : connexion OK, création d'espace OK (déjà vérifiés) ; reste envoi de document, question avec citation, refus hors sujet.
-5. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
-6. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.
+1. **Vérifier en ligne** après le redéploiement Render : envoi de document, question avec citation, refus hors sujet.
+2. **Supabase > Authentication > URL Configuration** : Site URL = https://docmind-app-lovat.vercel.app (+ Redirect URLs). Vérifier confirmation d'e-mail et longueur minimale du mot de passe.
+3. **Mode Privé avec le vrai LLM** (WebGPU, Chrome/Edge).
+4. Pistes ensuite : monitoring (Langfuse / Sentry), modes Legal / Research / Enterprise.

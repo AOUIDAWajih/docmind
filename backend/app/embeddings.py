@@ -1,60 +1,65 @@
-"""Embeddings multilingues (384 dimensions), gratuits.
+"""Embeddings locaux multilingues (384 dimensions), gratuits, sans torch.
 
-- local  : ONNX via fastembed, dans le processus (developpement, machines avec >= 1 Go de RAM)
-- remote : API d'inference Hugging Face, meme modele (hebergeurs gratuits limites a 512 Mo de RAM)
+ONNX Runtime + SentencePiece, avec le modele stocke en donnees externes (voir scripts/prepare_model.py) :
+l'ensemble tient dans ~350 Mo de RAM, donc sur un hebergeur gratuit de 512 Mo.
+Meme modele et meme pooling (moyenne + normalisation L2) que fastembed : vecteurs compatibles.
 """
-import time
+import os
+import threading
 from functools import lru_cache
 
-import httpx
+import numpy as np
 
 from .config import settings
 
-_BATCH = 16
-_RETRYABLE = {429, 500, 502, 503, 504}
+_BATCH = 8
+_MAX_TOKENS = 512
+_BOS, _PAD, _EOS, _UNK = 0, 1, 2, 3
+_lock = threading.Lock()
 
 
 @lru_cache(maxsize=1)
-def _model():
-    from fastembed import TextEmbedding
+def _load():
+    import onnxruntime as ort
+    import sentencepiece as spm
 
-    return TextEmbedding(model_name=settings.embedding_model)
-
-
-def _remote_url() -> str:
-    return (
-        "https://router.huggingface.co/hf-inference/models/"
-        f"{settings.embedding_model}/pipeline/feature-extraction"
+    d = settings.embedding_dir
+    # SentencePiece (5 Mo) plutot que `tokenizers` (tokenizer.json : ~300 Mo de RAM pour 250 000 mots)
+    tok = spm.SentencePieceProcessor(model_file=os.path.join(d, "sentencepiece.bpe.model"))
+    so = ort.SessionOptions()
+    so.enable_cpu_mem_arena = False  # evite de garder la memoire reservee entre deux requetes
+    so.enable_mem_pattern = False
+    so.intra_op_num_threads = 1
+    session = ort.InferenceSession(
+        os.path.join(d, "model.onnx"), so, providers=["CPUExecutionProvider"]
     )
+    return tok, session, {i.name for i in session.get_inputs()}
 
 
-def _embed_remote(texts: list[str]) -> list[list[float]]:
-    if not settings.hf_token:
-        raise RuntimeError("HF_TOKEN manquant (EMBEDDING_BACKEND=remote)")
-    headers = {"Authorization": f"Bearer {settings.hf_token}"}
-    vectors: list[list[float]] = []
-    for i in range(0, len(texts), _BATCH):
-        batch = texts[i : i + _BATCH]
-        for attempt in range(4):
-            r = httpx.post(
-                _remote_url(),
-                headers=headers,
-                json={"inputs": batch, "options": {"wait_for_model": True}},
-                timeout=60,
-            )
-            if r.status_code in _RETRYABLE and attempt < 3:
-                time.sleep(2 * (attempt + 1))
-                continue
-            r.raise_for_status()
-            break
-        data = r.json()
-        if len(data) != len(batch) or any(len(v) != settings.embedding_dim for v in data):
-            raise RuntimeError("Reponse d'embeddings inattendue")
-        vectors.extend([float(x) for x in v] for v in data)
-    return vectors
+def _encode(tok, text: str) -> list[int]:
+    """Identifiants XLM-R : decalage fairseq (+1, <unk> -> 3), encadres par <s>=0 et </s>=2."""
+    ids = [(i + 1) if i else _UNK for i in tok.encode(text)][: _MAX_TOKENS - 2]
+    return [_BOS, *ids, _EOS]
+
+
+def _embed_batch(texts: list[str]) -> np.ndarray:
+    tok, session, names = _load()
+    rows = [_encode(tok, t) for t in texts]
+    width = max(len(r) for r in rows)
+    ids = np.array([r + [_PAD] * (width - len(r)) for r in rows], dtype=np.int64)
+    mask = np.array([[1] * len(r) + [0] * (width - len(r)) for r in rows], dtype=np.int64)
+    feed = {"input_ids": ids, "attention_mask": mask}
+    if "token_type_ids" in names:
+        feed["token_type_ids"] = np.zeros_like(ids)
+    hidden = session.run(None, feed)[0]  # (lot, tokens, 384)
+    m = mask[..., None].astype(np.float32)
+    pooled = (hidden * m).sum(axis=1) / np.maximum(m.sum(axis=1), 1e-9)
+    return pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    if settings.embedding_backend == "remote":
-        return _embed_remote(texts)
-    return [v.tolist() for v in _model().embed(texts)]
+    out: list[list[float]] = []
+    with _lock:  # une seule inference a la fois : borne la memoire
+        for i in range(0, len(texts), _BATCH):
+            out.extend(v.tolist() for v in _embed_batch(texts[i : i + _BATCH]))
+    return out

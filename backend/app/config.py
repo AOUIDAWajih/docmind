@@ -10,14 +10,14 @@ class Settings(BaseSettings):
     llm_model: str = "google/gemma-4-31b-it:free"
     llm_fallback_model: str = "openrouter/free"
     # Seuil de similarite cosinus sous lequel on refuse de repondre (a calibrer avec l'evaluation)
-    min_similarity: float = 0.20
+    min_similarity: float = 0.15
     openrouter_api_key: str = ""
     hf_token: str = ""
     # Embeddings locaux multilingues (384 dimensions)
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
-    # local (fastembed, ~750 Mo de RAM) | remote (API Hugging Face, pour les hebergeurs a 512 Mo)
-    embedding_backend: str = "local"
+    # Dossier du modele ONNX prepare a la construction de l'image (scripts/prepare_model.py)
+    embedding_dir: str = "/opt/models/embedder"
     cors_origins: str = "http://localhost:3000"
     # Quotas par utilisateur (protegent le quota LLM et la base une fois le site public)
     max_workspaces: int = 10
