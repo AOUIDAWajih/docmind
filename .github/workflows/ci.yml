@@ -24,6 +24,7 @@ jobs:
           --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql://docmind:docmind@localhost:5432/docmind
+      EMBEDDING_DIR: /tmp/embedder
     defaults:
       run:
         working-directory: backend
@@ -35,6 +36,15 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Cache embedding model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/embedder
+          key: embedder-${{ hashFiles('backend/scripts/prepare_model.py') }}
+      - name: Prepare embedding model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: pip install onnx==1.19.1 && python scripts/prepare_model.py /tmp/embedder
       - name: Apply database schema
         run: PGPASSWORD=docmind psql -h localhost -U docmind -d docmind -f ../db/migrations/0001_init.sql
       - run: pytest -q
