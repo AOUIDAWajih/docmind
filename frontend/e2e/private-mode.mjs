@@ -12,7 +12,7 @@ page.on('request', r => { if (r.method() !== 'GET' && !r.url().startsWith('http:
 await page.goto('http://localhost:3000/prive', { waitUntil: 'networkidle' });
 console.log('title:', await page.title(), '| webgpu:', await page.evaluate(() => 'gpu' in navigator));
 await page.setInputFiles('input[type=file]', ['/t/zorbex.pdf']);
-try { await page.waitForSelector('li:has-text("zorbex.pdf")', { timeout: 240000 }); }
+try { await page.waitForSelector('text=Que veux-tu savoir', { timeout: 240000 }); }
 catch (e) { console.log('TIMEOUT. texte page:', (await page.innerText('body')).slice(0,500)); console.log('envois non-GET vers l exterieur:', writes.length ? writes.join(', ') : 'aucun');
 console.log('erreurs:', errors.join('\n')); process.exit(1); }
 const info = await page.evaluate(() => new Promise(res => {
@@ -21,10 +21,10 @@ const info = await page.evaluate(() => new Promise(res => {
     q.onsuccess = () => res(q.result.map(c => ({page:c.page, dim:c.embedding.length, text:c.content.slice(0,50)}))); };
 }));
 console.log('chunks stockes:', JSON.stringify(info));
-const input = page.locator('input[placeholder^="Pose"]');
+const input = page.locator('#question');
 if (await input.isEnabled()) {
   await input.fill('Quelle est la capitale du Japon ?'); await input.press('Enter');
-  await page.waitForSelector('text=Je ne trouve pas', { timeout: 60000 });
+  await page.waitForSelector('text=ne contiennent pas cette information', { timeout: 60000 });
   console.log('refus hors sujet: OK');
 } else console.log('chat desactive (pas de WebGPU), refus non teste');
 const external = [...new Set(requests.map(u => new URL(u).host))].filter(h => !h.startsWith("localhost"));

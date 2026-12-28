@@ -1,144 +1,322 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { AskFn, Citation } from "@/lib/api";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { AskFn, Citation, History } from "@/lib/api";
+import { claimFor, highlight } from "@/lib/highlight";
+import { NO_EVIDENCE_MESSAGE } from "@/lib/private/rag";
 
-type Message = {
-  role: "user" | "assistant";
-  text: string;
-  citations?: Citation[];
-  error?: boolean;
+type Exchange = {
+  question: string;
+  answer: string;
+  citations: Citation[];
+  state: "waiting" | "streaming" | "done" | "error";
 };
 
-export default function Chat({ ask, disabledReason }: { ask: AskFn; disabledReason?: string }) {
-  const [messages, setMessages] = useState<Message[]>([]);
+type Open = { at: number; cite: Citation };
+
+function pageLabel(c: Citation) {
+  return c.page ? `page ${c.page}` : "texte entier";
+}
+
+function Answer({
+  ex,
+  at,
+  open,
+  onCite,
+}: {
+  ex: Exchange;
+  at: number;
+  open: Open | null;
+  onCite: (o: Open) => void;
+}) {
+  if (ex.state === "waiting") {
+    return (
+      <p className="mt-3 flex items-center gap-3 text-[14px] text-ink-soft" role="status">
+        <span className="searching" aria-hidden />
+        Recherche dans tes documents
+      </p>
+    );
+  }
+  if (ex.state === "error") {
+    return (
+      <p className="mt-3 text-[15px] leading-relaxed text-danger" role="alert">
+        {ex.answer || "La réponse n'a pas pu être générée."} Réessaie dans un instant.
+      </p>
+    );
+  }
+  if (ex.answer.trim() === NO_EVIDENCE_MESSAGE) {
+    return (
+      <div className="mt-3 border-l-2 border-rule pl-4">
+        <p className="font-serif text-[17px] leading-[1.7] text-ink">
+          Tes documents ne contiennent pas cette information.
+        </p>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
+          DocMind ne répond qu&apos;avec ce qu&apos;il trouve dans tes sources. Reformule la question,
+          ou ajoute le document qui contient la réponse.
+        </p>
+      </div>
+    );
+  }
+
+  const parts = ex.answer.split(/(\[\d+\])/g);
+  const citeAt = (i: number) => {
+    const n = /^\[(\d+)\]$/.exec(parts[i] ?? "")?.[1];
+    return n ? ex.citations.find((c) => c.n === Number(n)) : undefined;
+  };
+  const chip = (cite: Citation, key: number) => (
+    <button
+      key={key}
+      type="button"
+      className="cite"
+      aria-pressed={open?.at === at && open.cite.n === cite.n}
+      aria-label={`Source ${cite.n} : ${cite.filename}, ${pageLabel(cite)}`}
+      onClick={() => onCite({ at, cite })}
+    >
+      {cite.n}
+    </button>
+  );
+  // Un marqueur reste colle au mot qui le precede : jamais seul en debut de ligne.
+  const nodes: ReactNode[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const own = citeAt(i);
+    if (own) {
+      nodes.push(chip(own, i));
+      continue;
+    }
+    const chips: ReactNode[] = [];
+    let j = i + 1;
+    for (; j < parts.length; j++) {
+      const c = citeAt(j);
+      if (c) chips.push(chip(c, j));
+      else if (parts[j] !== "") break;
+    }
+    if (!chips.length) {
+      nodes.push(<span key={i}>{parts[i]}</span>);
+      continue;
+    }
+    const word = /\S+\s*$/.exec(parts[i]);
+    const head = word ? parts[i].slice(0, word.index) : parts[i];
+    nodes.push(
+      <span key={i}>{head}</span>,
+      <span key={`${i}-w`} className="whitespace-nowrap">
+        {word?.[0]}
+        {chips}
+      </span>,
+    );
+    i = j - 1;
+  }
+  return (
+    <>
+      <div className="mt-3 whitespace-pre-wrap font-serif text-[17px] leading-[1.7] text-ink">{nodes}</div>
+      {ex.state === "done" && ex.citations.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink-soft">
+          {ex.citations.map((c) => (
+            <li key={c.n}>
+              <button
+                type="button"
+                onClick={() => onCite({ at, cite: c })}
+                className="rounded-sm text-left hover:text-ink"
+              >
+                <span className="cite" aria-hidden>
+                  {c.n}
+                </span>{" "}
+                {c.filename}, {pageLabel(c)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function SourcePanel({ open, answer, onClose }: { open: Open; answer: string; onClose: () => void }) {
+  const segments = highlight(open.cite.passage, claimFor(answer, open.cite.n));
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Fermer la source"
+        onClick={onClose}
+        className="fixed inset-0 z-30 bg-ink/20 md:hidden"
+      />
+      <aside
+        aria-label={`Source ${open.cite.n}`}
+        className="fixed inset-x-0 bottom-0 z-40 max-h-[72dvh] overflow-y-auto rounded-t-xl border-t border-rule bg-desk px-6 pb-8 pt-5 md:static md:z-auto md:max-h-none md:w-[25rem] md:shrink-0 md:rounded-none md:border-l md:border-t-0 md:pt-8"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+              Source <span className="cite !cursor-default !m-0">{open.cite.n}</span>
+            </p>
+            <p className="mt-2 truncate text-[15px] font-semibold" title={open.cite.filename}>
+              {open.cite.filename}
+            </p>
+            <p className="text-[13px] text-ink-soft">{pageLabel(open.cite)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer la source"
+            className="rounded-sm p-1 text-ink-soft hover:text-ink"
+          >
+            <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden>
+              <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <blockquote className="mt-5 rounded-md border border-rule bg-paper px-5 py-4 font-serif text-[15.5px] leading-[1.75] text-ink-soft">
+          {segments.map((s, i) =>
+            s.hit ? (
+              <mark key={`${open.at}-${open.cite.n}-${i}`} className="marker marker-sweep">
+                {s.text}
+              </mark>
+            ) : (
+              <span key={i}>{s.text}</span>
+            ),
+          )}
+        </blockquote>
+        <p className="mt-3 text-[12px] leading-relaxed text-ink-soft">
+          Passage extrait tel quel de ton document. La phrase surlignée est celle qui appuie le plus la
+          réponse.
+        </p>
+      </aside>
+    </>
+  );
+}
+
+export default function Chat({
+  ask,
+  disabledReason,
+  empty,
+}: {
+  ask: AskFn;
+  disabledReason?: string;
+  empty?: ReactNode;
+}) {
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [active, setActive] = useState<Citation | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [exchanges]);
 
-  const patchLast = (fn: (m: Message) => Message) =>
-    setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 ? fn(m) : m)));
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const patchLast = (fn: (e: Exchange) => Exchange) =>
+    setExchanges((prev) => prev.map((e, i) => (i === prev.length - 1 ? fn(e) : e)));
+
+  function resize() {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }
 
   async function send() {
     const question = input.trim();
-    if (!question || busy) return;
+    if (!question || busy || disabledReason) return;
     setInput("");
+    requestAnimationFrame(resize);
     setBusy(true);
-    const history = messages
-      .filter((m) => m.text && !m.error)
-      .slice(-6)
-      .map((m) => [m.role, m.text] as ["user" | "assistant", string]);
-    setMessages((p) => [...p, { role: "user", text: question }, { role: "assistant", text: "" }]);
+    const history: History = exchanges
+      .filter((e) => e.state === "done")
+      .flatMap((e): History => [
+        ["user", e.question],
+        ["assistant", e.answer],
+      ])
+      .slice(-6);
+    setExchanges((p) => [...p, { question, answer: "", citations: [], state: "waiting" }]);
     try {
       await ask(
         question,
         conversationId,
         {
           onStart: setConversationId,
-          onToken: (t) => patchLast((m) => ({ ...m, text: m.text + t })),
-          onDone: (citations) => patchLast((m) => ({ ...m, citations })),
-          onError: (message) => patchLast((m) => ({ ...m, text: message, error: true })),
+          onToken: (t) => patchLast((e) => ({ ...e, answer: e.answer + t, state: "streaming" })),
+          onDone: (citations) => patchLast((e) => ({ ...e, citations, state: "done" })),
+          onError: (message) => patchLast((e) => ({ ...e, answer: message, state: "error" })),
         },
         history,
       );
     } catch {
-      patchLast((m) => ({ ...m, text: "Une erreur est survenue, réessaie.", error: true }));
+      patchLast((e) => ({ ...e, answer: "Le serveur est injoignable.", state: "error" }));
     }
+    patchLast((e) => (e.state === "streaming" ? { ...e, state: "done" } : e));
     setBusy(false);
-  }
-
-  function renderText(m: Message) {
-    return m.text.split(/(\[\d+\])/g).map((part, i) => {
-      const n = /^\[(\d+)\]$/.exec(part)?.[1];
-      const cite = n ? m.citations?.find((c) => c.n === Number(n)) : undefined;
-      if (!cite) return <span key={i}>{part}</span>;
-      return (
-        <button
-          key={i}
-          onClick={() => setActive(cite)}
-          className="mx-0.5 rounded bg-indigo-100 px-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-200"
-          title={`${cite.filename}, page ${cite.page}`}
-        >
-          {n}
-        </button>
-      );
-    });
+    field.current?.focus();
   }
 
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {messages.length === 0 && (
-            <p className="mt-16 text-center text-sm text-zinc-500">
-              Pose une question sur tes documents. Les réponses ne viennent que de leur contenu.
-            </p>
-          )}
-          {messages.map((m, i) => (
-            <div key={i} className={m.role === "user" ? "flex justify-end" : "flex"}>
-              <div
-                className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                  m.role === "user"
-                    ? "bg-indigo-600 text-white"
-                    : m.error
-                      ? "bg-red-50 text-red-700"
-                      : "bg-zinc-100 text-zinc-900"
-                }`}
-              >
-                {m.role === "assistant" && !m.text && busy ? "…" : renderText(m)}
-              </div>
-            </div>
-          ))}
-          <div ref={bottom} />
+      <div className="flex min-w-0 flex-1 flex-col bg-paper">
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[44rem] px-6 pb-10 pt-10 md:px-10">
+            {exchanges.length === 0 && empty}
+            <ol className="space-y-12">
+              {exchanges.map((ex, i) => (
+                <li key={i}>
+                  <h3 className="text-[16px] font-semibold leading-snug text-ink">{ex.question}</h3>
+                  <Answer ex={ex} at={i} open={open} onCite={setOpen} />
+                </li>
+              ))}
+            </ol>
+            <div ref={bottom} />
+          </div>
         </div>
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
             send();
           }}
-          className="flex gap-2 border-t border-zinc-200 p-4"
+          className="border-t border-rule bg-paper"
         >
-          <input
-            disabled={!!disabledReason}
-            title={disabledReason}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Pose ta question…"
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-          />
-          <button
-            disabled={busy || !input.trim() || !!disabledReason}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-          >
-            Envoyer
-          </button>
+          <div className="mx-auto flex w-full max-w-[44rem] items-end gap-3 px-6 py-4 md:px-10">
+            <label htmlFor="question" className="sr-only">
+              Ta question
+            </label>
+            <textarea
+              id="question"
+              ref={field}
+              rows={1}
+              disabled={!!disabledReason}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                resize();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              placeholder={disabledReason ?? "Pose ta question"}
+              className="max-h-[200px] min-h-[44px] flex-1 resize-none rounded-md border border-rule bg-paper px-3.5 py-2.5 text-[15px] leading-relaxed text-ink outline-none placeholder:text-ink-soft/80 focus:border-ink disabled:bg-desk"
+            />
+            <button
+              disabled={busy || !input.trim() || !!disabledReason}
+              className="h-[44px] shrink-0 rounded-md bg-ink px-4 text-[14px] font-semibold text-paper hover:bg-ink/90 disabled:opacity-35"
+            >
+              {busy ? "Réponse…" : "Demander"}
+            </button>
+          </div>
         </form>
       </div>
 
-      {active && (
-        <aside className="w-80 shrink-0 overflow-y-auto border-l border-zinc-200 bg-zinc-50 p-4">
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-semibold">Source [{active.n}]</p>
-              <p className="text-xs text-zinc-500">
-                {active.filename}
-                {active.page ? ` · page ${active.page}` : ""}
-              </p>
-            </div>
-            <button onClick={() => setActive(null)} className="text-zinc-400 hover:text-zinc-700">
-              ✕
-            </button>
-          </div>
-          <p className="whitespace-pre-wrap rounded-lg bg-white p-3 text-sm leading-relaxed text-zinc-700 ring-1 ring-zinc-200">
-            {active.passage}
-          </p>
-        </aside>
+      {open && exchanges[open.at] && (
+        <SourcePanel open={open} answer={exchanges[open.at].answer} onClose={() => setOpen(null)} />
       )}
     </div>
   );

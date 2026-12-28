@@ -22,7 +22,7 @@ async function authFetch(input: string, init: RequestInit = {}): Promise<Respons
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail ?? `Erreur ${res.status}`);
+    throw new Error(typeof body.detail === "string" ? body.detail : `Le serveur a répondu ${res.status}.`);
   }
   return res.json();
 }
@@ -81,7 +81,8 @@ export async function streamChat(
     body: JSON.stringify({ question, conversation_id: conversationId }),
   });
   if (!res.ok || !res.body) {
-    h.onError(`Erreur ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    h.onError(typeof body.detail === "string" ? body.detail : `Le serveur a répondu ${res.status}.`);
     return;
   }
   const reader = res.body.getReader();

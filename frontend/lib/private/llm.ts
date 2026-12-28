@@ -2,8 +2,8 @@
 import type { ChatMessage } from "./rag";
 
 export const MODELS = [
-  { id: "Qwen2.5-3B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 · 3B (meilleure qualité, ~2,5 Go)" },
-  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 · 1,5B (plus léger, ~1,6 Go)" },
+  { id: "Qwen2.5-3B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 3B (2,5 Go)" },
+  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", label: "Qwen 2.5 1,5B (1,6 Go)" },
 ];
 
 export function hasWebGPU(): boolean {

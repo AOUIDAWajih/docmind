@@ -1,26 +1,147 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  DocMind : l'encre, le papier et le surligneur.
+  Le jaune ne sert qu'a une chose : marquer la preuve (citations et passages cites).
+*/
+@theme {
+  --color-ink: #1c2433;
+  --color-ink-soft: #5b6577;
+  --color-paper: #ffffff;
+  --color-desk: #edf0f4;
+  --color-rule: #d9dee6;
+  --color-marker: #ffe45c;
+  --color-marker-deep: #f2cd1f;
+  --color-sealed: #0e6b57;
+  --color-sealed-tint: #e2f0eb;
+  --color-danger: #b42318;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-read), ui-serif, Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-desk);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-marker);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* Les champs de saisie ont deja leur bordure d'encre au focus : un halo jaune suffit */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-marker) 70%, transparent);
+}
+
+/* Trait de surligneur : chaque ligne d'un passage recoit son propre trait */
+.marker {
+  background-image: linear-gradient(
+    transparent 10%,
+    var(--color-marker) 10%,
+    var(--color-marker) 90%,
+    transparent 90%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding: 0 0.15em;
+  margin: 0 -0.15em;
+  color: var(--color-ink);
+}
+
+/* Le surligneur passe sur la phrase : au chargement de l'accueil, et quand on ouvre une source */
+.marker-sweep {
+  animation: marker-sweep 850ms cubic-bezier(0.65, 0, 0.25, 1) both;
+  animation-delay: var(--sweep-delay, 120ms);
+}
+
+@keyframes marker-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* Marqueur de citation [n] */
+.cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45em;
+  height: 1.3em;
+  padding: 0 0.3em;
+  margin: 0 0.12em;
+  border-radius: 3px;
+  background: var(--color-marker);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.18em;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.cite:hover {
+  background: var(--color-marker-deep);
+}
+.cite[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--color-ink);
+}
+
+/* Attente de la premiere reponse : un trait de surligneur qui passe et repasse */
+.searching {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 3.5rem;
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-marker) 28%, transparent);
+}
+.searching::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-marker);
+  transform-origin: left;
+  animation: searching 1.1s ease-in-out infinite alternate;
+}
+@keyframes searching {
+  from {
+    transform: scaleX(0.15);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-sweep,
+  .searching::after {
+    animation: none;
+  }
 }
