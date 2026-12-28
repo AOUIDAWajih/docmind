@@ -11,7 +11,7 @@ RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-tran
 
 COPY . .
 # Processus non-root : une faille applicative n'a pas les droits root dans le conteneur
-RUN useradd --system --create-home app && chown -R app /app
+RUN useradd --system --create-home app && chown -R app /app /opt/models
 USER app
 EXPOSE 8000
 # $PORT est fourni par l'hebergeur (Render) ; 8000 par defaut en local
