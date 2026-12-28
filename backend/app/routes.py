@@ -1,7 +1,8 @@
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -13,14 +14,15 @@ from .llm import get_llm
 from .rag import extract_citations, retrieval_query, stream_answer
 from .retrieval import hybrid_search
 from .ingest.chunking import chunk_pages
-from .ingest.loaders import UnsupportedFileType, extract_pages
+from .ingest.loaders import DocumentTooLarge, UnsupportedFileType, extract_pages
 
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_CHUNKS_PER_DOCUMENT = 1500  # borne le cout CPU des embeddings et la taille en base
 
 class WorkspaceIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     mode: str = "personal"
 
 
@@ -31,6 +33,24 @@ def _owned_workspace(conn, workspace_id: UUID, user_id: UUID) -> None:
     ).fetchone()
     if not row:
         raise HTTPException(404, "Espace introuvable")
+
+
+
+def _prepare_document(filename: str, data: bytes):
+    try:
+        pages = extract_pages(filename, data)
+    except UnsupportedFileType as e:
+        raise HTTPException(415, str(e))
+    except DocumentTooLarge as e:
+        raise HTTPException(413, str(e))
+    except Exception:
+        raise HTTPException(422, "Impossible de lire ce fichier")
+    chunks = chunk_pages(pages)
+    if not chunks:
+        raise HTTPException(422, "Aucun texte extractible dans ce document")
+    if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
+        raise HTTPException(413, "Document trop long (trop de passages à indexer)")
+    return pages, chunks, embed([c.content for c in chunks])
 
 
 @router.post("/workspaces", status_code=201)
@@ -63,8 +83,14 @@ def list_workspaces(user_id: UUID = Depends(current_user_id)):
 
 @router.post("/workspaces/{workspace_id}/documents", status_code=201)
 async def upload_document(
-    workspace_id: UUID, file: UploadFile, user_id: UUID = Depends(current_user_id)
+    workspace_id: UUID,
+    file: UploadFile,
+    request: Request,
+    user_id: UUID = Depends(current_user_id),
 ):
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES + 1024 * 1024:
+        raise HTTPException(413, "Fichier trop volumineux (max 20 Mo)")
     with connection() as conn:  # verifie l'acces et le quota AVANT le travail couteux
         _owned_workspace(conn, workspace_id, user_id)
         count = conn.execute(
@@ -74,20 +100,13 @@ async def upload_document(
         raise HTTPException(
             429, f"Limite atteinte : {settings.max_documents_per_workspace} documents par espace"
         )
-    data = await file.read()
+    # Lecture bornee : on ne charge jamais plus de MAX_UPLOAD_BYTES + 1 octets
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Fichier trop volumineux (max 20 Mo)")
-    filename = file.filename or "document"
-    try:
-        pages = extract_pages(filename, data)
-    except UnsupportedFileType as e:
-        raise HTTPException(415, str(e))
-    except Exception:
-        raise HTTPException(422, "Impossible de lire ce fichier")
-    chunks = chunk_pages(pages)
-    if not chunks:
-        raise HTTPException(422, "Aucun texte extractible dans ce document")
-    vectors = embed([c.content for c in chunks])
+    filename = (file.filename or "document")[:255]
+    # Extraction + embeddings = calcul CPU : hors de la boucle d'evenements pour ne pas bloquer l'API
+    pages, chunks, vectors = await run_in_threadpool(_prepare_document, filename, data)
 
     with connection() as conn:
         _owned_workspace(conn, workspace_id, user_id)
